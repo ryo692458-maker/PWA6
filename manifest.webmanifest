@@ -1,0 +1,22 @@
+{
+  "name": "競輪 学習予想PWA KAI",
+  "short_name": "KAI予想",
+  "description": "競輪の学習予想を行うためのPWA。大容量データ保存に対応。",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    {
+      "src": "icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

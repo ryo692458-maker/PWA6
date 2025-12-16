@@ -1,0 +1,891 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<link rel="manifest" href="manifest.webmanifest">
+<title>競輪 学習予想PWA KAI</title>
+<style>
+:root{--bg:#f8fafc;--card:#fff;--line:#e5e7eb;--muted:#475569;--prim:#0ea5e9;--prim2:#e0f2fe;--err:#ef4444;--good:#16a34a;--warn:#d97706;--deepred:#dc2626}
+*{box-sizing:border-box;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans JP",sans-serif}
+body{margin:0;background:var(--bg);color:#0f172a}
+.container{max-width:980px;margin:18px auto;padding:0 12px}
+h1{font-size:1.25rem;margin:0 0 8px}
+.badge{display:inline-block;background:var(--prim2);color:#075985;border-radius:999px;padding:2px 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0;box-shadow:0 1px 0 rgba(0,0,0,.02)}
+.card h2{font-size:1.05rem;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center}
+textarea{width:100%;min-height:160px;border:1px solid var(--line);border-radius:12px;padding:10px;background:#fff}
+button{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 10px;cursor:pointer;transition:all .12s ease}
+button.primary{background:var(--prim);color:#fff;border-color:var(--prim)}
+button.danger{background:#fee2e2;color:#b91c1c;border-color:#fecaca}
+button.danger-strong{background:var(--deepred);color:#fff;border-color:#b91c1c}
+.small{font-size:.85rem;color:var(--muted)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:6px}
+
+/* TABLE CSS MODIFIED FOR COMPACTNESS */
+.table{width:100%;border-collapse:collapse;margin-top:8px;font-size:0.8rem} /* フォントサイズ縮小 */
+.table th,.table td{border-bottom:1px solid var(--line);padding:4px 2px;text-align:center;white-space:nowrap} /* 余白縮小・折返し禁止 */
+.table th:nth-child(2), .table td:nth-child(2){text-align:left} /* 名前列は左寄せ */
+
+.pill{padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:#f1f5f9;display:inline-block}
+.status-ok{background:#dbeafe;border-color:#93c5fd;color:#1d4ed8}
+.status-save{background:#dcfce7;border-color:#86efac;color:#166534}
+.warn{color:var(--warn)} .err{color:var(--err)}
+.tag{font-size:.75rem;opacity:.95;margin-left:4px;padding:0 6px;border-radius:8px;border:1px solid #fcd34d;background:#fff7ed}
+.tag.orange{background:#fff7ed;border-color:#fcd34d;color:#92400e}
+.odds-est{background:#fff7ed;border:1px solid #fcd34d;padding:0 6px;border-radius:8px}
+input[type="number"]{width:90px}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+#dbg{position:fixed;right:10px;bottom:10px;background:#111827;color:#e5e7eb;padding:8px 10px;border-radius:10px;font:12px ui-monospace,monospace;opacity:.85}
+#dbg b{color:#a7f3d0}
+.box{background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:10px;margin-top:6px}
+.btnline{display:flex;gap:8px;flex-wrap:wrap}
+select, input[type="file"]{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:#fff}
+.pill-green{background:#ecfdf5;border-color:#a7f3d0;color:#065f46}
+
+#histList{ display: none; }
+#lastSavedItem {
+  background: #fafafa;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px dashed var(--line);
+  margin-bottom: 10px;
+}
+#lastSavedItem.kv {
+   padding-left: 12px;
+   padding-right: 12px;
+}
+
+#predout { overflow-x: auto; }
+#predout table { table-layout: auto; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>競輪 学習予想PWA <span class="badge">KAI (Ultimate)</span></h1>
+
+  <div class="card">
+    <h2>① netkeirin / AI指数：コピペ <button id="parse1" class="small">手動解析①</button></h2>
+    <textarea id="sec1" placeholder="ここに①をペースト（予測勝率・S/H/B率・競走得点を含むデータ推奨）"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button id="clear1">クリア①</button>
+      <span class="small">予測勝率等がなくても、②欄の競走得点情報を使用して解析を試みます。</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>② 楽天Ｋドリームス：コピペ <button id="parse2" class="small">手動解析②</button></h2>
+    <textarea id="sec2" placeholder="ここに②をペースト"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button id="clear2">クリア②</button>
+      <span class="small">開催地、並び、オッズが解析されます。</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>③ 解析＆統合プレビュー</h2>
+    <div id="status" class="pill">入力待ち</div>
+    
+    <div id="preview" style="margin-top:10px; overflow-x: auto;"></div>
+
+    <div class="card" style="margin-top:12px">
+      <h2>学習データ管理 <span class="small">件数: <span id="learnCount">0</span></span></h2>
+      
+      <div id="lastSavedItem" class="small mono">（保存履歴なし）</div>
+
+      <div id="histList" class="small mono"></div>
+      
+      <div class="btnline" style="margin-top:8px">
+        <button id="btnDelLast" class="danger">最後を削除</button>
+        <button id="btnDelAll" class="danger-strong">全削除</button>
+        <select id="selDelOne"></select>
+        <button id="btnDelOne" class="danger">削除</button>
+      </div>
+      <div class="btnline" style="margin-top:8px">
+        <button id="btnSaveLearn" class="primary">学習保存</button>
+        <button id="btnExport">学習データExport</button>
+        <input type="file" id="fileImport" accept="application/json"/>
+      </div>
+      <div class="pill pill-green" style="margin-top:8px">上位5着を加重 (1.0, 0.6, 0.4, 0.25, 0.15)</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>④ 予想（全通り生成＆任意点数）</h2>
+    <div class="row">
+      <label>点数：<input type="number" id="numPicks" value="50" min="1" max="504"></label>
+      <label>表示オッズ件数：<input type="number" id="numOdds" value="5" min="1" max="50"></label>
+      <label><input type="checkbox" id="ckUseEst" checked> 推測オッズも使用</label>
+      <label><input type="checkbox" id="ckDev" checked> 展開補正ON</label>
+      <label><input type="checkbox" id="ckBank" checked> バンク特性補正ON</label>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button id="btnKelly" class="primary">総合スコア重視</button>
+      <button id="btnHit">的中率重視</button>
+    </div>
+    <div id="predout" style="margin-top:10px; overflow-x: auto;"></div>
+  </div>
+</div>
+
+<div id="dbg">EV:<b>init</b></div>
+
+<script>
+// Acquire DOM nodes 
+const sec1 = document.getElementById('sec1');
+const sec2 = document.getElementById('sec2');
+const parse1 = document.getElementById('parse1');
+const parse2 = document.getElementById('parse2');
+const clear1 = document.getElementById('clear1');
+const clear2 = document.getElementById('clear2');
+const statusEl = document.getElementById('status');
+const previewEl = document.getElementById('preview');
+const numPicks = document.getElementById('numPicks');
+const numOdds = document.getElementById('numOdds');
+const ckUseEst = document.getElementById('ckUseEst');
+const ckDev = document.getElementById('ckDev');
+const ckBank = document.getElementById('ckBank');
+const btnKelly = document.getElementById('btnKelly');
+const btnHit = document.getElementById('btnHit');
+const predout = document.getElementById('predout');
+const btnDelLast = document.getElementById('btnDelLast');
+const btnDelAll = document.getElementById('btnDelAll');
+const btnDelOne = document.getElementById('btnDelOne');
+const selDelOne = document.getElementById('selDelOne');
+const btnSaveLearn = document.getElementById('btnSaveLearn');
+const btnExport = document.getElementById('btnExport');
+const fileImport = document.getElementById('fileImport');
+const learnCount = document.getElementById('learnCount');
+const lastSavedItemEl = document.getElementById('lastSavedItem');
+const histList = document.getElementById('histList');
+
+const dbg = (m)=>{ const el=document.getElementById('dbg'); if(el) el.innerHTML='EV:<b>'+m+'</b>'; };
+
+/* ==== helpers ==== */
+const pad2=n=> String(n).padStart(2,'0');
+const round3=x=> Math.round(x*1000)/1000;
+const fmt3=x=> Number.isFinite(x)? round3(x).toFixed(3) : '0.000';
+const VENUES='函館|青森|いわき平|弥彦|前橋|取手|宇都宮|大宮|西武園|京王閣|立川|松戸|千葉|川崎|平塚|小田原|伊東|静岡|名古屋|岐阜|大垣|豊橋|富山|松阪|四日市|福井|奈良|向日町|和歌山|岸和田|玉野|広島|防府|高松|小松島|高知|松山|小倉|久留米|武雄|佐世保|別府|熊本';
+
+function normDateFromJP(txt){
+  let m = txt.match(/(\d{4})[\/\-年](\d{1,2})[\/\-月](\d{1,2})/);
+  if(m) return `${m[1]}-${pad2(m[2])}-${pad2(m[3])}`;
+  m = txt.match(/(\d{1,2})\s*月\s*(\d{1,2})\s*日/);
+  if(m) return `????-${pad2(m[1])}-${pad2(m[2])}`;
+  return null;
+}
+function md(d){ const m=/^(?:\d{4}|\?{4})-(\d{2})-(\d{2})$/.exec(d||''); return m? (m[1]+'-'+m[2]) : null; }
+function sameMonthDay(a,b){ const x=md(a), y=md(b); return !!(x&&y&&x===y); }
+function findRace(txt){ const m=txt.match(/(\d+R)/); return m? m[1]: null; }
+
+function findVenueGeneral(txt){
+  const re1 = new RegExp('(' + VENUES + ')(?:温泉|競輪|競輪場)?\\s*\\d{1,2}R', 'im');
+  const m1 = txt.match(re1);
+  if(m1) return m1[1];
+  
+  const re2 = new RegExp('(' + VENUES + ')(?:\\s*\\d{1,2}R)?\\s*[\\r\\n]+\\s*(?:\\d{4}[\\/\\-年]\\d{1,2}|\\d{1,2}\\s*月)', 'im');
+  const m2 = txt.match(re2);
+  if(m2) return m2[1];
+  
+  const re3 = new RegExp('(' + VENUES + ')', 'im');
+  const m3 = txt.match(re3);
+  if (m3) return m3[1]; 
+  return null;
+}
+
+function findVenueFromKdreams(txt){
+  const lines = txt.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].includes('レース詳細')) {
+      for (let j = i - 1; j >= 0; j--) {
+        const s = lines[j].trim(); if (!s) continue;
+        let m = s.match(new RegExp('(' + VENUES + ')'));
+        if (m) return m[1];
+      }
+    }
+  }
+  for(let i=0;i<lines.length;i++){
+    if(/^\s*競輪場情報\s*$/.test(lines[i])){
+      for(let j=i-1;j>=0;j--){
+        const s=lines[j].trim(); if(!s) continue;
+        let m = s.match(/^([^ \t]+?)競輪/); if(m) return m[1];
+        m = s.match(new RegExp('(' + VENUES + ')')); if(m) return m[1];
+        break;
+      }
+    }
+  }
+  for (const line of lines) {
+    const m = line.match(new RegExp('^\\s*(' + VENUES + ')\\s*\\d+R'));
+    if (m) return m[1];
+  }
+  return null;
+}
+function borrowYear(d1, d2){
+  if(!d1) return null;
+  const m1=/^\?{4}-(\d{2})-(\d{2})$/.exec(d1);
+  const m2=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d2||'');
+  if(m1 && m2 && m1[1]===m2[2] && m1[2]===m2[3]) return `${m2[1]}-${m1[1]}-${m1[2]}`;
+  return d1;
+}
+
+// ライン内でのポジションを判定
+function getLinePos(car, lines) {
+  if (!lines || lines.length === 0) return 0;
+  for (const line of lines) {
+    const cars = line.split('-').map(Number);
+    const index = cars.indexOf(car);
+    if (index === 0) return 1; // 1: 先頭（自力）
+    if (index === 1) return 2; // 2: 番手（追込み）
+    if (index >= 2) return 3; // 3: 3番手以降
+  }
+  return 0; // ライン外
+}
+
+
+/* ==== IndexedDB Helpers (変更なし) ==== */
+const DB_NAME = 'KeirinLearnDB';
+const STORE_NAME = 'learn_recs';
+let db;
+
+function openDB() {
+    return new Promise((resolve, reject) => {
+        if (db) {
+            resolve(db);
+            return;
+        }
+        const request = indexedDB.open(DB_NAME, 1);
+        request.onupgradeneeded = (event) => {
+            const tempDb = event.target.result;
+            if (!tempDb.objectStoreNames.contains(STORE_NAME)) {
+                tempDb.createObjectStore(STORE_NAME, { keyPath: 'savedAt' });
+            }
+        };
+        request.onsuccess = (event) => {
+            db = event.target.result;
+            resolve(db);
+        };
+        request.onerror = (event) => {
+            console.error("IndexedDB Error:", event.target.error);
+            reject(event.target.error);
+        };
+    });
+}
+async function loadLearnFromIDB() {
+    const database = await openDB();
+    return new Promise((resolve, reject) => {
+        const transaction = database.transaction([STORE_NAME], 'readonly');
+        const store = transaction.objectStore(STORE_NAME);
+        const request = store.getAll();
+        request.onsuccess = () => { resolve(request.result.sort((a,b)=> (a.savedAt||'').localeCompare(b.savedAt||''))); };
+        request.onerror = (event) => { reject(event.target.error); };
+    });
+}
+async function saveLearnToIDB(recs) {
+    const database = await openDB();
+    return new Promise((resolve, reject) => {
+        const transaction = database.transaction([STORE_NAME], 'readwrite');
+        const store = transaction.objectStore(STORE_NAME);
+        const items = Array.isArray(recs) ? recs : [recs];
+        for (const item of items) { store.put(item); }
+        transaction.oncomplete = () => { resolve(); };
+        transaction.onerror = (event) => { reject(event.target.error); };
+    });
+}
+async function clearAllIDB() {
+    const database = await openDB();
+    return new Promise((resolve, reject) => {
+        const transaction = database.transaction([STORE_NAME], 'readwrite');
+        const store = transaction.objectStore(STORE_NAME);
+        const request = store.clear();
+        request.onsuccess = () => { resolve(); };
+        request.onerror = (event) => { reject(event.target.error); };
+    });
+}
+async function deleteOneIDB(key) {
+    const database = await openDB();
+    return new Promise((resolve, reject) => {
+        const transaction = database.transaction([STORE_NAME], 'readwrite');
+        const store = transaction.objectStore(STORE_NAME);
+        const request = store.delete(key);
+        request.onsuccess = () => { resolve(); };
+        request.onerror = (event) => { reject(event.target.error); };
+    });
+}
+
+/* ==== ① parse (最終強化版: 全パターン対応) ==== */
+function parseSec1(t){
+  let venue = findVenueGeneral(t);
+  const race = findRace(t); 
+  let date = normDateFromJP(t); 
+  if (!date) {
+    const dateMatch = t.match(/(\d{1,2})月(\d{1,2})日/); 
+    if(dateMatch) date = normDateFromJP(`${new Date().getFullYear()}/${dateMatch[1]}/${dateMatch[2]}`);
+  }
+  
+  const rows = [];
+  const reFull = /^\s*(\d)[\s\t]+([^\s\t]+)[\s\t]+(\d+(?:\.\d+)?)[\s\t]+([\d\.]+)%[\s\t]+([\d\.]+)%[\s\t]+([\d\.]+)%[\s\t]+([\d\.]+)%\s*$/gm;
+  let matchFull;
+  let hasFullData = false;
+  
+  while((matchFull = reFull.exec(t))){
+      hasFullData = true;
+      const car = +matchFull[1];
+      const name = matchFull[2];
+      const index = +matchFull[3];
+      let scoreT = 0;
+      const scoreTMatch = t.match(new RegExp(`\\n\\s*${car}\\s*${name}[\\s\\S]*?(\\d+\\.\\d{2})`,'im'));
+      if (scoreTMatch) scoreT = parseFloat(scoreTMatch[1]);
+
+      rows.push({car, name, index,
+        win: Math.round((+matchFull[4]/100)*1000)/1000,
+        S:   Math.round((+matchFull[5]/100)*1000)/1000,
+        H:   Math.round((+matchFull[6]/100)*1000)/1000,
+        B:   Math.round((+matchFull[7]/100)*1000)/1000,
+        scoreT: scoreT || 0
+      });
+  }
+
+  if (!hasFullData || rows.length === 0) {
+      const reSimple = /^\s*\d+[\s\t]+(\d+)[\s\t]+(\d)[\s\t]+([^\s\t]+)/gm;
+      let matchSimple;
+      while ((matchSimple = reSimple.exec(t))) {
+          const index = parseInt(matchSimple[1]);
+          const car = parseInt(matchSimple[2]);
+          const name = matchSimple[3];
+          if (car >= 1 && car <= 9 && index >= 0) {
+             let scoreT = 0;
+             const scoreTMatch = t.match(new RegExp(`\\n\\s*${car}\\s*${name}[\\s\\S]*?(\\d+\\.\\d{2})`,'im'));
+             if (scoreTMatch) scoreT = parseFloat(scoreTMatch[1]);
+             const estWin = Math.min(0.8, Math.max(0.01, index / 400)); 
+             rows.push({
+                 car, name, index,
+                 win: Math.round(estWin * 1000) / 1000,
+                 S: 0, H: 0, B: 0, 
+                 scoreT: scoreT || 0
+             });
+          }
+      }
+  }
+  
+  const result = [];
+  const carToRank = {}; 
+  const resBlockMatch = /レース結果([\s\S]+?)(?:見解|ウマい|AI指数の使い方|この予想家)/im.exec(t);
+
+  if (resBlockMatch) {
+    const tokens = resBlockMatch[1].replace(/[\s\t\r\n\u3000]+/g, ' ').trim().split(' ');
+    const isNum = (s) => /^[0-9]+$/.test(s);
+
+    for (let i = 0; i < tokens.length; i++) {
+        const token = tokens[i];
+        if (/^[1-9]$/.test(token)) {
+            const rank = parseInt(token);
+            if (Object.values(carToRank).includes(rank)) continue;
+            if (i + 1 < tokens.length && isNum(tokens[i+1])) {
+                if (i + 2 >= tokens.length || !isNum(tokens[i+2])) {
+                    const car = parseInt(tokens[i+1]);
+                    if (car >= 1 && car <= 9) { carToRank[car] = rank; continue; }
+                }
+            }
+            if (i + 2 < tokens.length && !isNum(tokens[i+1]) && isNum(tokens[i+2])) {
+                if (i + 3 >= tokens.length || !isNum(tokens[i+3])) {
+                    const car = parseInt(tokens[i+2]);
+                    if (car >= 1 && car <= 9) { carToRank[car] = rank; continue; }
+                }
+            }
+        }
+    }
+    for (let r = 1; r <= 9; r++) {
+        for (const [c, rk] of Object.entries(carToRank)) {
+            if (rk === r) { result.push(parseInt(c)); break; }
+        }
+    }
+  }
+  
+  if (!venue || !date || !race || rows.length === 0) {
+      console.error(`ParseSec1 failed: Essential data missing. rows=${rows.length}`);
+      return null;
+  }
+  return {src:'sec1', venue, date, race, rows, result: result.filter(v=>v!=null)};
+}
+
+/* ==== ② parse (変更なし) ==== */
+function parseLineBlocks(t){
+  const m = t.match(/並び予想\s*[\s\S]*?←\s*([^\n\r]+)/);
+  if(!m) return null;
+  const raw = m[1].replace(/\t/g,' ').trim();
+  if(raw.includes('/')){
+    const parts = raw.replace(/\s{2,}/g,' / ').split('/').map(x=>x.trim()).filter(Boolean);
+    return parts.map(p => p.replace(/\s+/g,'-'));
+  }
+  if(/\s{2,}/.test(raw)){
+    const blocks = raw.split(/\s{2,}/).map(s=>s.trim()).filter(Boolean);
+    const lines2 = blocks.map(block => {
+      const cars = (block.match(/[1-9]/g) || []);
+      return cars.join('-');
+    }).filter(Boolean);
+    if(lines2.length) return lines2;
+  }
+  const parts = raw.split(/[^1-9]/).map(x=>x.trim()).filter(Boolean);
+  const carNos = parts.map(Number).filter(n => n >= 1 && n <= 9);
+  const lines = [];
+  let currentLine = '';
+  for (const car of carNos) {
+    if (currentLine.length === 0 || currentLine.split('-').length < 3) {
+      if (currentLine.length > 0) { currentLine += '-'; }
+      currentLine += car;
+    } else {
+      lines.push(currentLine);
+      currentLine = String(car);
+    }
+  }
+  if (currentLine.length > 0) { lines.push(currentLine); }
+  return lines.filter(Boolean);
+}
+
+function parseOddsList(t){
+  const odds=[]; const re=/^\s*\d+\s+(\d-\d-\d)\s+([\d\.]+)\s*$/gm;
+  let m; while((m=re.exec(t))){ odds.push({comb:m[1], odd:parseFloat(m[2]), est:false}); if(odds.length>=50) break; }
+  return odds;
+}
+
+function fitPowerLaw(odds){
+  const xs=[], ys=[];
+  for(let i=0;i<Math.min(50, odds.length);i++){
+    const r=i+1;
+    if(odds[i].odd>0){ xs.push(Math.log(r)); ys.push(Math.log(odds[i].odd)); }
+  }
+  if(xs.length<3) return null;
+  const n=xs.length, sum=a=>a.reduce((x,y)=>x+y,0);
+  const xbar=sum(xs)/n, ybar=sum(ys)/n;
+  let num=0, den=0; for(let i=0;i<n;i++){ num+=(xs[i]-xbar)*(ys[i]-ybar); den+=(xs[i]-xbar)**2; }
+  const b = den? num/den : -0.5;
+  const a = ybar - b*xbar;
+  return (rank)=> Math.exp(a + b*Math.log(rank));
+}
+function parseSec2(t){
+  const venue = findVenueFromKdreams(t) || findVenueGeneral(t);
+  const date=normDateFromJP(t);
+  const race=findRace(t);
+  const lines=parseLineBlocks(t);
+  const odds=parseOddsList(t);
+  const estFn = fitPowerLaw(odds);
+  return {src:'sec2', venue, date, race, lines, odds, estFn};
+}
+
+/* ==== unify & preview (変更なし) ==== */
+let rec1=null, rec2=null;
+function unify(){
+  const d1 = rec1? borrowYear(rec1.date, rec2? rec2.date:null) : null;
+  const d2 = rec2? rec2.date : null;
+  const venueMatch = (!!rec1?.venue && !!rec2?.venue && rec1.venue===rec2.venue);
+  const raceMatch  = (!!rec1?.race  && !!rec2?.race  && rec1.race===rec2.race);
+  const dateMatch  = (!!d1 && !!d2 && d1===d2);
+  const mismatch = !(dateMatch && venueMatch && raceMatch);
+  
+  const u = {
+    venue: rec1?.venue || rec2?.venue,
+    date: d1 || d2 || null,
+    race: rec1?.race || rec2?.race,
+    rows: rec1?.rows||[],
+    lines: rec2?.lines||[],
+    odds: rec2?.odds||[],
+    result: rec1?.result||[],
+    estFn: rec2?.estFn || null
+  };
+  let warn = '';
+  if (mismatch && !(!rec1?.date.startsWith('????') && !rec2?.date.startsWith('????'))) {
+    warn = `＃照合エラー（日付＋開催地＋レース番号） ① ${rec1?.venue||'—'} / ${d1||'—'} / ${rec1?.race||'—'} ｜ ② ${rec2?.venue||'—'} / ${d2||'—'} / ${rec2?.race||'—'}`;
+  }
+  renderPreview(u, warn);
+  statusEl.textContent = mismatch ? '要確認（不一致）' : '統合完了';
+  statusEl.classList.remove('status-ok','status-save');
+  if(!mismatch) statusEl.classList.add('status-ok');
+  return u;
+}
+
+function renderPreview(u, warn){
+  const head = `<table class="table"><thead><tr><th>車</th><th>選手</th><th>指数</th><th>勝率</th><th>S</th><th>H</th><th>B</th><th>T</th></tr></thead><tbody>`;
+  const body = (u.rows||[]).map(r=> `<tr><td>${r.car}</td><td>${r.name||''}</td><td>${r.index??''}</td><td>${fmt3(r.win)}</td><td>${fmt3(r.S)}</td><td>${fmt3(r.H)}</td><td>${fmt3(r.B)}</td><td>${(r.scoreT??'').toFixed(1)}</td></tr>`).join('');
+  const lines = (u.lines||[]).join(' / ') || '—';
+  const result = (u.result||[]).join('-')||'—';
+  const showCount = Math.max(1, Math.min(parseInt(numOdds.value||'5'), 50));
+  const oddsTop = (u.odds||[]).slice(0,showCount).map((o,i)=> `<span class="${o.est?'odds-est':''}">${i+1}. ${o.comb} : ${(o.est? (Math.round(o.odd*10)/10).toFixed(1) : o.odd)}${o.est? '<span class="tag orange">推</span>':''}</span>`).join('　');
+  previewEl.innerHTML = `
+    ${warn? `<div class="warn">${warn}</div>`:''}
+    <div class="kv">
+      <div>開催地</div><div>${u.venue||'—'}</div>
+      <div>開催日</div><div>${u.date||'—'}</div>
+      <div>レース</div><div>${u.race||'—'}</div>
+      <div>並び</div><div>${lines}</div>
+      <div>着順</div><div>${result}</div>
+      <div>オッズ例</div><div>${oddsTop||'—'}</div>
+    </div>
+    ${head+body+'</tbody></table>'}
+  `;
+}
+
+/* ==== robust auto-parse (変更なし) ==== */
+function triggerParse(which, reason){
+  try{
+    const t=(which===1? sec1.value : sec2.value);
+    dbg(`parse${which}:${reason}`);
+    if(!t || !t.trim()){ if(which===1) rec1=null; else rec2=null; unify(); return;}
+    if(which===1) rec1=parseSec1(t); else rec2=parseSec2(t);
+    unify();
+  }catch(e){ console.error(e); dbg('err-'+which); }
+}
+function bindRobust(el, which){
+  const fire=(why)=> setTimeout(()=> triggerParse(which, why), 0);
+  ['input','keyup','change','paste','cut','blur','focusout'].forEach(ev=> el.addEventListener(ev, ()=>fire(ev)));
+  let last=el.value; setInterval(()=>{ if(el.value!==last){ last=el.value; triggerParse(which,'poll'); }}, 350);
+  document.addEventListener('visibilitychange', ()=> fire('vis'));
+}
+bindRobust(sec1,1); bindRobust(sec2,2);
+parse1.addEventListener('click', ()=>triggerParse(1,'manual'));
+parse2.addEventListener('click', ()=>triggerParse(2,'manual'));
+clear1.addEventListener('click', ()=>{ sec1.value=''; rec1=null; previewEl.innerHTML=''; predout.innerHTML=''; statusEl.textContent='入力待ち'; statusEl.classList.remove('status-ok','status-save'); dbg('clear1') });
+clear2.addEventListener('click', ()=>{ sec2.value=''; rec2=null; previewEl.innerHTML=''; predout.innerHTML=''; statusEl.textContent='入力待ち'; statusEl.classList.remove('status-ok','status-save'); dbg('clear2') });
+
+/* ==== ④ 予想 (強化版) ==== */
+let learnedWinWeights = {};
+let learnedPlaceWeights = {};
+const defaultWeights = {
+  line_1_2: 0.02, line_2_3: 0.01,
+  dev_1_2: 0.015, dev_2_3: 0.01,
+  bank: 0.01,
+  s_rate_1: 0.01, h_rate_1: 0.01, b_rate_1: 0.01,
+  score_t_1: 0.02,
+  line_pos_1: 0.04,
+  line_pos_2: 0.02,
+  log_odd: 0.015
+};
+
+function perms3(cars){ const r=[]; for(let i=0;i<cars.length;i++)for(let j=0;j<cars.length;j++)if(j!==i)for(let k=0;k<cars.length;k++)if(k!==i&&k!==j)r.push([cars[i],cars[j],cars[k]]); return r; }
+function buildProbMap(rows, lines){
+  const p={}; const base=rows.map(r=>Math.max(1e-6,r.win||0)); const sum=base.reduce((a,b)=>a+b,0)||rows.length*1e-6;
+  for(const r of rows) p[r.car]=(Math.max(1e-6,r.win||0))/sum;
+  const lineMap={}; (lines||[]).forEach((grp,gi)=> grp.split('-').forEach(c=> lineMap[+c]=gi ));
+  return {p,lineMap};
+}
+function tripleProbBase([a,b,c], prob){
+  const pa=prob.p[a]||1e-6, pb=prob.p[b]||1e-6, pc=prob.p[c]||1e-6;
+  return pa*pb*0.7*pc*0.5;
+}
+function normalize(arr){ const s=arr.reduce((a,b)=>a+b,0)||1; return arr.map(x=>x/s); }
+
+// 【修正箇所】推測オッズが実オッズの最大値を下回らないように修正
+function ensureOdds(u, useEst){
+  const map=new Map();
+  let maxOdd = 0;
+  (u.odds||[]).forEach(o=> {
+    map.set(o.comb,{odd:o.odd, est:false});
+    if(o.odd > maxOdd) maxOdd = o.odd;
+  });
+  const f=u.estFn;
+  return (comb, rank)=>{
+    const x=map.get(comb); if(x) return x;
+    if(!useEst || !f) return null;
+    let val = f(rank);
+    // 補正: 推測値が実測最大値より安くなるのを防ぐ
+    if(val <= maxOdd) val = maxOdd + 0.1;
+    return {odd: Math.round(val*10)/10, est:true};
+  };
+}
+
+async function trainWeights() {
+  const recs = await loadLearn();
+  const MIN_RECS = 10;
+  const fastBanks = ['前橋','松戸','豊橋','別府'];
+  const W_default = defaultWeights;
+
+  if (recs.length < MIN_RECS) {
+    learnedWinWeights = W_default;
+    learnedPlaceWeights = W_default;
+    dbg(`train(skip: ${recs.length})`);
+    return;
+  }
+
+  const features = [];
+  let totalWins = 0;
+  let totalPlaces = 0;
+  let totalProbSum = 0;
+
+  for (const rec of recs) {
+    if (!rec.rows || !rec.result || rec.result.length < 5) continue; 
+    
+    const cars = rec.rows.map(r => r.car).sort((a, b) => a - b);
+    if (cars.length < 3) continue;
+    
+    const triples = perms3(cars);
+    const prob = buildProbMap(rec.rows, rec.lines);
+    const baseProbs = triples.map(t => tripleProbBase(t, prob));
+    const nProbs = normalize(baseProbs);
+    
+    const lineMap = prob.lineMap;
+    const devMap = {}; (rec.lines || []).forEach(g => g.split('-').forEach(c => devMap[+c] = true));
+    const isFastBank = rec.venue && fastBanks.includes(rec.venue);
+    const winComb = rec.result.slice(0, 3).join('-');
+    const placeCars = rec.result.slice(0, 5);
+    
+    const oddsMap = new Map(); (rec.odds || []).forEach(o => oddsMap.set(o.comb, o.odd));
+    const rowMap = new Map(); rec.rows.forEach(r => rowMap.set(r.car, r));
+
+    triples.forEach((tr, i) => {
+      const comb = tr.join('-');
+      const isWin = (comb === winComb) ? 1 : 0;
+      const isPlace = (placeCars.includes(tr[0])) ? 1 : 0; 
+      const odd = oddsMap.get(comb) || null;
+      const row1 = rowMap.get(tr[0]);
+      
+      const pos1 = getLinePos(tr[0], rec.lines);
+      const pos2 = getLinePos(tr[1], rec.lines);
+      const log_odd_feature = (odd && odd > 1) ? Math.log10(odd) : 0;
+
+      const f = {
+        p_base: nProbs[i],
+        y_win: isWin,
+        y_place: isPlace,
+        line_1_2: (lineMap[tr[0]] !== undefined && lineMap[tr[1]] !== undefined && lineMap[tr[0]] === lineMap[tr[1]]) ? 1 : 0,
+        line_2_3: (lineMap[tr[1]] !== undefined && lineMap[tr[2]] !== undefined && lineMap[tr[1]] === lineMap[tr[2]]) ? 1 : 0,
+        dev_1_2: (devMap[tr[0]] && devMap[tr[1]]) ? 1 : 0,
+        dev_2_3: (devMap[tr[1]] && devMap[tr[2]]) ? 1 : 0,
+        bank: (isFastBank) ? 1 : 0,
+        s_rate_1: row1?.S || 0,
+        h_rate_1: row1?.H || 0,
+        b_rate_1: row1?.B || 0,
+        score_t_1: row1?.scoreT || 0,
+        line_pos_1: (pos1 === 2) ? 1 : (pos1 >= 3 ? -1 : 0),
+        line_pos_2: (pos2 === 2) ? 1 : (pos2 >= 3 ? -1 : 0),
+        log_odd: log_odd_feature
+      };
+      features.push(f);
+      if (isWin) totalWins++;
+      if (isPlace) totalPlaces++;
+      totalProbSum += f.p_base;
+    });
+  }
+
+  if (totalWins === 0 || totalPlaces === 0) {
+    learnedWinWeights = W_default;
+    learnedPlaceWeights = W_default;
+    dbg(`train(skip: no data)`);
+    return;
+  }
+  
+  const avgPWin = totalProbSum / features.length;
+  const W_calc_win = {};
+  const W_calc_place = {};
+
+  for (const key of Object.keys(W_default)) {
+    const winFeatures = features.filter(f => f.y_win === 1 && Math.abs(f[key]) > 0);
+    if (winFeatures.length > 0) {
+      const avgPFeatureWin = winFeatures.reduce((sum, f) => sum + f.p_base, 0) / winFeatures.length;
+      const gain = (avgPFeatureWin - avgPWin) * (key.startsWith('log_odd') ? 1.5 : 1);
+      W_calc_win[key] = Math.max(-0.1, Math.min(0.2, gain * 5)); 
+    } else { W_calc_win[key] = 0; }
+    
+    const placeFeatures = features.filter(f => f.y_place === 1 && Math.abs(f[key]) > 0);
+    if (placeFeatures.length > 0) {
+      const avgPFeaturePlace = placeFeatures.reduce((sum, f) => sum + f.p_base, 0) / placeFeatures.length;
+      const gain = (avgPFeaturePlace - avgPWin) * (key.startsWith('log_odd') ? 1.5 : 1);
+      W_calc_place[key] = Math.max(-0.1, Math.min(0.2, gain * 5));
+    } else { W_calc_place[key] = 0; }
+  }
+
+  learnedWinWeights = W_calc_win;
+  learnedPlaceWeights = W_calc_place;
+  dbg(`train(done: ${recs.length})`);
+}
+
+function renderPred(u, mode){
+  const out=predout;
+  if(!u || !u.rows?.length){ out.innerHTML='<div class="warn">先に①を貼付してください</div>'; return; }
+  const cars=u.rows.map(r=>r.car).sort((a,b)=>a-b);
+  const triples=perms3(cars);
+  const prob=buildProbMap(u.rows, u.lines);
+  const baseProbs=triples.map(t=>tripleProbBase(t,prob));
+  const nProbs=normalize(baseProbs);
+  
+  const lineMap=prob.lineMap;
+  const devMap={}; (u.lines||[]).forEach(g=> g.split('-').forEach(c=> devMap[+c] = true));
+  const fastBanks = ['前橋','松戸','豊橋','別府'];
+  const isFastBank = ckBank.checked && u.venue && fastBanks.includes(u.venue);
+  const rowMap = new Map(); u.rows.forEach(r => rowMap.set(r.car, r));
+
+  const W_Win = learnedWinWeights;
+  const W_Place = learnedPlaceWeights;
+  const useEst=ckUseEst.checked;
+  const getOdd=ensureOdds(u,useEst);
+  
+  const rows=triples.map((tr,i)=>{
+    const comb=tr.join('-'); 
+    const p_base = nProbs[i];
+    const o=getOdd(comb,i+1); 
+    const odd=o?o.odd:null; 
+    const est=o?o.est:false;
+    const row1 = rowMap.get(tr[0]);
+    let score;
+    
+    if (mode === 'hit') {
+      score = p_base; 
+    } else {
+      const pos1 = getLinePos(tr[0], u.lines);
+      const pos2 = getLinePos(tr[1], u.lines);
+      const log_odd_feature = (odd && odd > 1) ? Math.log10(odd) : 0;
+      
+      const x = {
+        line_1_2: (lineMap[tr[0]] !== undefined && lineMap[tr[1]] !== undefined && lineMap[tr[0]] === lineMap[tr[1]]) ? 1 : 0,
+        line_2_3: (lineMap[tr[1]] !== undefined && lineMap[tr[2]] !== undefined && lineMap[tr[1]] === lineMap[tr[2]]) ? 1 : 0,
+        dev_1_2: (ckDev.checked && devMap[tr[0]] && devMap[tr[1]]) ? 1 : 0,
+        dev_2_3: (ckDev.checked && devMap[tr[1]] && devMap[tr[2]]) ? 1 : 0,
+        bank: (isFastBank) ? 1 : 0,
+        s_rate_1: row1?.S || 0,
+        h_rate_1: row1?.H || 0,
+        b_rate_1: row1?.B || 0,
+        score_t_1: row1?.scoreT || 0,
+        line_pos_1: (pos1 === 2) ? 1 : (pos1 >= 3 ? -1 : 0),
+        line_pos_2: (pos2 === 2) ? 1 : (pos2 >= 3 ? -1 : 0),
+        log_odd: log_odd_feature
+      };
+
+      let scoreWin = p_base;
+      for (const key of Object.keys(W_Win)) { scoreWin += W_Win[key] * x[key]; }
+      let scorePlace = p_base;
+      for (const key of Object.keys(W_Place)) { scorePlace += W_Place[key] * x[key]; }
+      score = (scoreWin * 0.7) + (scorePlace * 0.3);
+      if (!useEst && odd == null) { score = -Infinity; }
+    }
+    return {comb, p: p_base, odd, est, score};
+  }).filter(r=>Number.isFinite(r.score)).sort((a,b)=>b.score-a.score);
+  
+  const topK=Math.max(1,Math.min(parseInt(numPicks.value||'50'),504));
+  const head=`<table class="table"><thead><tr><th>#</th><th>買い目</th><th>指標</th><th>オッズ</th><th>的中率</th></tr></thead><tbody>`;
+  const body=rows.slice(0,topK).map((r,i)=>{
+    const oddHtml = r.odd!=null ? `${(Math.round(r.odd*10)/10).toFixed(1)}${r.est?' <span class="tag orange">推</span>':''}` : '<span class="err">—</span>';
+    const lab = (mode==='kelly'?'f(総合)':'p(的中率)'); 
+    const scoreVal = (mode==='kelly') ? r.score : r.p;
+    return `<tr><td>${i+1}</td><td class="mono">${r.comb}</td><td>${lab}: ${scoreVal.toFixed(5)}</td><td>${oddHtml}</td><td>${(r.p*100).toFixed(2)}%</td></tr>`;
+  }).join('');
+  out.innerHTML=head+body+'</tbody></table>';
+}
+
+function setMode(active) {
+  if (active === 'kelly') { btnKelly.classList.add('primary'); btnHit.classList.remove('primary'); } 
+  else { btnHit.classList.add('primary'); btnKelly.classList.remove('primary'); }
+}
+btnKelly.addEventListener('click', ()=>{ setMode('kelly'); const u=unify(); renderPred(u,'kelly'); });
+btnHit.addEventListener('click', ()=>{ setMode('hit'); const u=unify(); renderPred(u,'hit'); });
+
+/* ==== 学習保存 / IndexedDB functions (変更なし) ==== */
+async function loadLearn(){ 
+    try{ 
+        const LS_KEY='keirin_learn_recs_v1';
+        const lsDataRaw = localStorage.getItem(LS_KEY);
+        if(lsDataRaw) {
+            const lsData = JSON.parse(lsDataRaw);
+            if(lsData.length > 0) {
+                console.log(`Migrating ${lsData.length} records from localStorage to IndexedDB...`);
+                lsData.forEach(r => { if(!r.savedAt) r.savedAt = new Date().toISOString(); });
+                await saveLearnToIDB(lsData);
+                localStorage.removeItem(LS_KEY);
+                alert(`過去の学習データ（${lsData.length}件）をIndexedDBに移行しました。`);
+            }
+        }
+        return await loadLearnFromIDB();
+    }catch(e){
+        console.error("Learning data load/migration failed:", e);
+        return [];
+    }
+}
+async function saveLearn(recs){ await saveLearnToIDB(recs); await refreshLearnUI(); await trainWeights(); }
+
+async function refreshLearnUI(){
+  const recs=await loadLearn();
+  learnCount.textContent=recs.length;
+  let lastRec = null;
+  if (recs.length > 0) { lastRec = recs[recs.length - 1]; }
+  if(!lastRec){ 
+    lastSavedItemEl.textContent='（保存履歴なし）'; 
+    lastSavedItemEl.classList.remove('kv');
+  } else {
+    let savedAtFmt = lastRec.savedAt;
+    try { savedAtFmt = new Date(lastRec.savedAt).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', hour12: false }); } catch(e) { /* keep ISO string */ }
+    lastSavedItemEl.classList.add('kv');
+    lastSavedItemEl.innerHTML = `
+      <div>保存日時</div><div>${savedAtFmt}</div>
+      <div>開催日</div><div>${lastRec.date}</div>
+      <div>開催地</div><div>${lastRec.venue}</div>
+      <div>レース</div><div>${lastRec.race}</div>`;
+  }
+  selDelOne.innerHTML='';
+  recs.forEach((r,i)=>{
+    const opt=document.createElement('option'); 
+    opt.value=r.savedAt; 
+    opt.textContent=`${String(i+1).padStart(2,'0')}. ${r.date} / ${r.venue} / ${r.race}`;
+    selDelOne.appendChild(opt);
+  });
+}
+
+function getUnifiedForSave(){
+  const u = unify(); if(!u || !u.venue || !u.date || !u.race) return null;
+  return {date:u.date, venue:u.venue, race:u.race, rows:u.rows, lines:u.lines, odds:u.odds, result:u.result, savedAt:new Date().toISOString()};
+}
+
+btnSaveLearn.addEventListener('click', async ()=>{
+  const rec=getUnifiedForSave(); 
+  if(!rec){ alert('開催地/日付/レースが揃っていません'); return; }
+  await saveLearnToIDB(rec);
+  statusEl.textContent='学習保存成功';
+  statusEl.classList.remove('status-ok'); statusEl.classList.add('status-save');
+  await refreshLearnUI();
+  await trainWeights();
+});
+
+btnDelLast.addEventListener('click', async ()=>{
+  const recs=await loadLearn(); if(!recs.length) return; 
+  const keyToDelete = recs[recs.length - 1].savedAt;
+  await deleteOneIDB(keyToDelete);
+  await refreshLearnUI();
+  await trainWeights();
+});
+btnDelAll.addEventListener('click', async ()=>{
+  if(confirm('全ての学習データを削除します。よろしいですか？')){ await clearAllIDB(); await refreshLearnUI(); await trainWeights(); } 
+});
+btnDelOne.addEventListener('click', async ()=>{
+  const keyToDelete = selDelOne.value; if(!keyToDelete) return;
+  await deleteOneIDB(keyToDelete); await refreshLearnUI(); await trainWeights();
+});
+btnExport.addEventListener('click', async ()=>{
+  const recs=await loadLearn();
+  const blob = new Blob([JSON.stringify(recs, null, 2)], {type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='keirin_learn_export.json'; a.click();
+});
+fileImport.addEventListener('change', (e)=>{
+  const f=e.target.files[0]; if(!f) return;
+  const r=new FileReader(); 
+  r.onload=async ()=>{
+      try{ 
+          const recs=JSON.parse(r.result); 
+          if(Array.isArray(recs)){ 
+              recs.forEach(r => { if(!r.savedAt) r.savedAt = new Date().toISOString(); });
+              await saveLearnToIDB(recs);
+              alert('インポート完了'); 
+              await refreshLearnUI(); 
+              await trainWeights();
+          } 
+      }catch{ alert('読み込み失敗'); } 
+  };
+  r.readAsText(f);
+});
+
+(async function init(){
+  await refreshLearnUI();
+  await trainWeights();
+  if('serviceWorker' in navigator){
+    window.addEventListener('load', ()=>{
+      navigator.serviceWorker.register('sw.js').catch(()=>{});
+    });
+  }
+  dbg('ready');
+})();
+</script>
+</body></html>
